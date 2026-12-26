@@ -1,0 +1,8 @@
+[
+  {"id":"lead","role":"Lead","busy":true},
+  {"id":"alpha","parent":"lead","role":"Explore","busy":true,"tokens":1200,"input":1000,"output":200},
+  {"id":"beta","parent":"lead","role":"Explore","busy":false,"result":"succeeded","tokens":430,"input":400,"output":30},
+  {"id":"gamma","parent":"alpha","role":"DevOps","busy":true,"tokens":700,"input":600,"output":100},
+  {"id":"delta","parent":"lead","role":"Review","busy":false,"result":"failed","tokens":90,"input":80,"output":10},
+  {"id":"epsilon","parent":"lead","role":"UI Testing","busy":true,"tokens":150,"input":130,"output":20}
+]

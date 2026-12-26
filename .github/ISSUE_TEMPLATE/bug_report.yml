@@ -1,0 +1,51 @@
+name: Bug report
+description: Report a reproducible problem with the office, session status or installation.
+body:
+  - type: markdown
+    attributes:
+      value: |
+        For security or privacy concerns, use **Security → Advisories → Report a vulnerability**.
+        Use demo data only. Remove session IDs, project paths, credentials and private text.
+  - type: dropdown
+    id: surface
+    attributes:
+      label: Where did this happen?
+      options:
+        - Desktop plugin
+        - Browser with a local session
+        - Browser demo
+        - Installation or build
+    validations:
+      required: true
+  - type: input
+    id: environment
+    attributes:
+      label: Versions and environment
+      description: Include the DeskOps version or commit, OS and Desktop or browser version.
+      placeholder: DeskOps 0.1.0, Windows 11, OpenCode Desktop 2.6.7
+    validations:
+      required: true
+  - type: textarea
+    id: steps
+    attributes:
+      label: Steps to reproduce
+      description: If possible, start with a demo scenario (day, full, rest or offline).
+      placeholder: |
+        1. Open the day demo.
+        2. Click the bell.
+        3. Select QA.
+    validations:
+      required: true
+  - type: textarea
+    id: expected
+    attributes:
+      label: What did you expect?
+    validations:
+      required: true
+  - type: textarea
+    id: actual
+    attributes:
+      label: What happened instead?
+      description: For visual issues, include window size, display scaling, language and a demo screenshot if possible.
+    validations:
+      required: true

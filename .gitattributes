@@ -1,0 +1,25 @@
+# Keep text consistent across Windows workstations and Linux CI.
+* text=auto eol=lf
+
+*.bat text eol=crlf
+*.cmd text eol=crlf
+
+# Preserve binary assets byte for byte.
+*.png   binary
+*.jpg   binary
+*.jpeg  binary
+*.gif   binary
+*.webp  binary
+*.ico   binary
+*.mp4   binary
+*.webm  binary
+*.woff  binary
+*.woff2 binary
+*.ttf   binary
+*.otf   binary
+*.zip   binary
+*.tgz   binary
+
+# GitHub Linguist
+gui/opencode.d.ts linguist-vendored
+src/web/public/office/manifest.json linguist-generated

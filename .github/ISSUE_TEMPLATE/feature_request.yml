@@ -1,0 +1,25 @@
+name: Feature request
+description: Suggest an improvement to a DeskOps workflow.
+body:
+  - type: markdown
+    attributes:
+      value: Use a fictional example. Keep project details and private session data out of public issues.
+  - type: textarea
+    id: problem
+    attributes:
+      label: What are you trying to do?
+      description: Describe your workflow and the part that is difficult today.
+    validations:
+      required: true
+  - type: textarea
+    id: outcome
+    attributes:
+      label: What would a good result look like?
+      description: Give one example of how you would know the change works.
+    validations:
+      required: true
+  - type: textarea
+    id: alternatives
+    attributes:
+      label: What have you tried so far?
+      description: Mention any workarounds or alternatives you considered.

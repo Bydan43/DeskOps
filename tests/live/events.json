@@ -1,0 +1,9 @@
+[
+  {"at":100,"id":"e1","session":"alpha","kind":"call","key":"a","name":"read"},
+  {"at":150,"id":"e2","session":"alpha","kind":"call","key":"b","name":"grep"},
+  {"at":150,"id":"e2","session":"alpha","kind":"call","key":"b","name":"grep"},
+  {"at":200,"id":"e3","session":"alpha","kind":"fail","key":"a"},
+  {"at":210,"id":"e4","session":"alpha","kind":"retry"},
+  {"at":220,"id":"e5","session":"gamma","kind":"ask","key":"question"},
+  {"at":250,"id":"e6","session":"epsilon","kind":"call","key":"c","name":"shell"}
+]
