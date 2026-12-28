@@ -13,9 +13,13 @@ assert.equal(pkg.name, 'opencode-deskops')
 assert.match(pkg.version, /^\d+\.\d+\.\d+$/)
 assert.ok(!pkg.private && !pkg.scripts)
 assert.equal(pkg.exports['./gui-experimental'], './gui/plugin.toml')
+assert.equal(pkg.exports['./tui'],'./tui.mjs')
 assert.ok(readFileSync(`${dir}/gui/plugin.toml`, 'utf8').includes(`version = "${pkg.version}"`))
 
 const expected = [
+  'tui.mjs','web/index.html','web/office/manifest.json','web/office/office.png',
+  ...Array.from({length:17},(_,i)=>`web/office/portrait-${i}.png`),
+  ...readdirSync('dist/assets').filter(name=>/^index-[\w-]+\.(js|css)$/.test(name)).map(name=>`web/assets/${name}`),
   'package.json', 'LICENSE', 'NOTICE', 'OFL.txt', 'THIRD-PARTY.md', 'README.md',
   'gui/plugin.toml', 'gui/init.js', 'gui/scene.js', 'gui/images.js', 'gui/icons/office.svg', 'gui/atlas0.js',
   ...readdirSync(`${dir}/gui`).filter(name => /^atlas[1-9]\d*\.js$/.test(name)).map(name => `gui/${name}`)

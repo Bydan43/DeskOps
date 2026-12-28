@@ -1,8 +1,8 @@
 import { at, distance, key, neighbors, route, type Floor, type Point } from './map.ts'
-import type { Employee, Status } from '../shared.ts'
+import { toolKind, type Employee, type Status } from '../shared.ts'
 import { defaults } from './preferences.ts'
 
-export const timing = { hold:500, think:3000, coffee:30000, game:60000, sofa:120000, departure:6500, result:1500, step:300,
+export const timing = { hold:250, think:700, coffee:30000, game:60000, sofa:120000, departure:6500, result:1500, step:300,
   seat:440, lift:1800, leave:15*60_000, boarding:550, trot:350, sniff:2300, wag:1900, greet:2100, nap:10500, settle:1120 }
 export type Pose = 'read'|'type'|'think'|'wait'|'error'|'idle'|'walk'|'stand'|'ask'|'folder'|'coffee'|'sofa'
 export class Actor {
@@ -19,6 +19,7 @@ export class Actor {
   boardedAt?:number
   lastTool=-Infinity
   lastPose=-Infinity
+  private workPose:Pose='think'
   pose:Pose='idle'
   resultUntil=0
   patrol=0
@@ -31,8 +32,9 @@ export class Actor {
     this.home=home
     this.pos=this.target=pos
   }
-  update(person:Employee,now:number) {
-    const changed = this.status!==person.status || person.status==='rest' && person.end!==this.employee.end
+  update(person:Employee,now:number,updated?:number) {
+    const changed = this.status!==person.status || person.status==='rest' && person.end!==this.employee.end ||
+      person.status==='work' && person.start!==this.employee.start
     if (changed) {
       this.exiting=false
       this.boardedAt=undefined
@@ -40,18 +42,30 @@ export class Actor {
       if(person.status==='rest')this.idleAt=now
       this.aim(this.progress ? this.path[0] : this.pos)
       this.lastPose=this.lastTool=-Infinity
+    } else if(this.employee.active&&!person.active)this.lastTool=now
+    // A short call can start and finish in the same 32 ms publication.
+    const recent=person.history[0]
+    let tool=person.tool
+    if(updated!==undefined&&!changed&&!person.active&&!person.phase&&
+      (recent?.step==='completed'||recent?.step==='error')&&recent.at!==this.employee.history[0]?.at&&
+      recent.at<=updated&&updated-recent.at<timing.think) {
+      tool=recent.text
+      this.lastTool=now-(updated-recent.at)
     }
     this.employee=person
     this.status=person.status
     if(this.status!=='work') this.pose=this.status==='wait'||this.status==='error'?this.status:'idle'
-    else if(person.active) {
-      this.lastTool=now
-      const pose = /^(read|grep|glob|webfetch|websearch|search|list)$/i.test(person.tool??'')?'read':'type'
-      if(pose!==this.pose && now-this.lastPose>=timing.hold) {
-        this.pose=pose
+    else {
+      if(tool) {
+        const kind=toolKind(tool)
+        this.workPose=kind==='read'||kind==='search'||kind==='web'?'read':'type'
+      } else if(person.phase==='writing')this.workPose='type'
+      else if(person.phase||now-this.lastTool>=timing.think)this.workPose='think'
+      if(this.workPose!==this.pose && now-this.lastPose>=timing.hold) {
+        this.pose=this.workPose
         this.lastPose=now
       }
-    } else if(now-this.lastTool>=timing.think) this.pose='think'
+    }
   }
   aim(p:Point) {
     if (key(this.target)===key(p)) return
@@ -222,7 +236,7 @@ export class Movement {
         actor=new Actor(person,home,pos??at(m.lift.x,5))
         taken.add(key(actor.pos))
       }
-      actor.update(person,now)
+      actor.update(person,now,this.live?updated:undefined)
       if(age)actor.idleAt=Math.min(actor.idleAt,now-age)
       present.push(actor)
     }

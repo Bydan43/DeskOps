@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState } from 'react'
 import type { Context, Employee, Files } from '../shared.ts'
-import { desktop } from './desktop.ts'
+import { apiUrl, desktop } from './desktop.ts'
 
 let serial=0
 type Details={context:Context;files:Files}
@@ -13,7 +13,7 @@ function read<K extends keyof Details>(action:K,id:string,signal:AbortSignal,don
     },{signal})
     window.opencode?.postMessage({action,id,ticket})
   }else{
-    fetch(`/api/${action}?id=${encodeURIComponent(id)}`,{signal})
+    fetch(apiUrl(`/api/${action}?id=${encodeURIComponent(id)}`),{signal})
       .then(r=>r.ok?r.json():null).then(done).catch(()=>done(null))
   }
 }

@@ -5,6 +5,6 @@ It does not cover artwork, including the logo, sprites, portraits, texture
 atlases, reference images, screenshots and videos, whether standalone or embedded.
 No separate license to redistribute those assets is granted by LICENSE.
 
-Third-party components retain their own licenses. The Desktop plugin bundle
+Third-party components retain their own licenses. The Desktop and CLI package
 includes THIRD-PARTY.md for bundled libraries and OFL.txt for IBM Plex Mono.
 The OpenCode type declarations in the source repository use gui/LICENSE.

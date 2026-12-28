@@ -16,6 +16,11 @@ jobs:
     runs-on: ubuntu-24.04
     timeout-minutes: 20
     steps:
+      - name: Require a protected release tag
+        if: github.event_name == 'push' && github.ref_type == 'tag' && !github.ref_protected
+        run: |
+          echo "::error::Protect v* tags in the repository ruleset before releasing."
+          exit 1
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
@@ -24,6 +29,7 @@ jobs:
           node-version: 24
           cache: npm
       - run: npm ci --ignore-scripts --no-audit --no-fund
+      - run: npm audit --audit-level=high
       - run: npm run lint
       - run: npm run typecheck
       - run: npm test
@@ -49,6 +55,9 @@ jobs:
           npm run package:npm
           cd dist
           version=$(node -p "require('./deskops/package.json').version")
+          # A dry run against the live registry rejects already published versions on retries.
+          npm publish "./opencode-deskops-${version}.tgz" --dry-run --offline \
+            --cache "$RUNNER_TEMP/deskops-dry-run" --access public --ignore-scripts
           archive="deskops-v${version}.zip"
           python3 -m zipfile -c "$archive" deskops
           python3 -m zipfile -t "$archive"
@@ -81,22 +90,33 @@ jobs:
         with:
           name: deskops-plugin
       - name: Publish the verified tarball to npm
+        shell: bash
         run: |
           version="${GITHUB_REF_NAME#v}"
           tarball="opencode-deskops-${version}.tgz"
           sha256sum -c "$tarball.sha256"
-          # A retry or the initial 2FA publication may already have registered this version.
-          status=$(curl -sS -o metadata.json -w '%{http_code}' "https://registry.npmjs.org/opencode-deskops/$version")
+          tar -xOf "$tarball" package/package.json | node -e '
+            const assert = require("node:assert/strict")
+            const pkg = JSON.parse(require("node:fs").readFileSync(0, "utf8"))
+            assert.equal(pkg.name, "opencode-deskops")
+            assert.equal("v" + pkg.version, process.env.GITHUB_REF_NAME)
+            assert.equal(pkg.repository.url, `git+https://github.com/${process.env.GITHUB_REPOSITORY}.git`)
+          '
+          registry=https://registry.npmjs.org
+          url="$registry/opencode-deskops/$version"
+          status=$(curl -sS -o metadata.json -w '%{http_code}' "$url")
           case "$status" in
-            404) npm publish "./$tarball" --access public --ignore-scripts --provenance ;;
-            200)
-              integrity=$(node -p "require('./metadata.json').dist.integrity")
-              test "$integrity" = "sha512-$(openssl dgst -sha512 -binary "$tarball" | openssl base64 -A)" ||
-                { echo "This version exists with different contents"; exit 1; }
-              echo "Identical version already on npm"
+            404)
+              npm publish "./$tarball" --registry="$registry/" --access public --ignore-scripts --provenance
+              # Allow time for the new version to reach registry mirrors.
+              curl -fsS --retry 5 --retry-all-errors --retry-delay 3 -o metadata.json "$url"
               ;;
+            200) echo "Version already exists; verifying the published tarball" ;;
             *) echo "Unexpected npm registry response: $status"; exit 1 ;;
           esac
+          integrity=$(node -p "require('./metadata.json').dist.integrity")
+          test "$integrity" = "sha512-$(openssl dgst -sha512 -binary "$tarball" | openssl base64 -A)" ||
+            { echo "::error::npm contents differ from the tested tarball"; exit 1; }
 
   # Only a successful protected-tag publication can create a GitHub Release.
   release:

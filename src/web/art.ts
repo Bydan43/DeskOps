@@ -44,7 +44,8 @@ export function person(art:Art,n:number,pose:Pose,f:number,dy=0) {
     case 'walk':return art.get(`${facing||'walk'}${n}-${f}`)
     case 'stand':case 'ask':return art.get(`${pose}${n}`)
     case 'coffee':return art.get(`coffee${n}-${f}`)
-    case 'type':return art.get(`sit${n}-${f}`)
+    // Lead folds his hands in frame 0. Repeat the neutral typing frame instead.
+    case 'type':return art.get(`sit${n}-${n===0&&f===0?4:f}`)
     case 'idle':case 'error':return art.get(`sit${n}-0`)
     case 'think':return art.get(`think${n}-${Math.floor(f/3)}`)
     default:return art.get(`${pose}${n}-0`)

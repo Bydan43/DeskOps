@@ -7,14 +7,14 @@ import '@fontsource/ibm-plex-mono/latin-600.css'
 import '@fontsource/ibm-plex-mono/cyrillic-600.css'
 import './style.css'
 import 'pixi.js/unsafe-eval'
-import { desktop, notify, portrait, type DesktopFeed } from './desktop.ts'
+import { apiUrl, desktop, notify, portrait, type DesktopFeed } from './desktop.ts'
 import { counts, results, scenarios, states, type Employee, type Entry, type Project, type Root, type Scenario, type Snapshot, type Status } from '../shared.ts'
 import { createStage, type Display } from './stage.ts'
 import { elapsed, FileList, Meter, operation, Overview, pad, Relations, role, SettingsContext, StateTimeline, Tabs, Tools, Usage } from './analytics.tsx'
 import { useContexts } from './details.ts'
 import { longCall, officeTime } from './time.ts'
 import { Settings, savedSettings, saveSettings, useSound } from './settings.tsx'
-import { attention, toolLabel } from './monitor.ts'
+import { attention, matchesFilter, toolLabel } from './monitor.ts'
 import logo from '../../media/design/logo.svg?inline'
 import type {Preferences} from './preferences.ts'
 
@@ -39,7 +39,7 @@ function task(p:Employee) {
   if(p.reason||p.task)return message(p.reason||p.task!)
   if(p.result)return t(results[p.result])
   if(p.status!=='work')return statusName(p.status)
-  return p.tool?toolLabel(p.tool):t('status.thinking')
+  return p.tool?toolLabel(p.tool):t(`status.${p.phase??'processing'}`)
 }
 const hints={
   work:'hint.work',
@@ -151,7 +151,7 @@ function Source({open}:{open:(query:string)=>void}) {
   </>
 }
 
-function OfficeView({query,change,automatic}:{query:string;change:(query:string)=>void;automatic:boolean}) {
+function OfficeView({query,change,automatic,cli}:{query:string;change:(query:string)=>void;automatic:boolean;cli:boolean}) {
   const scenario=new URLSearchParams(query).get('demo') as Scenario|null
   const [snapshot,setSnapshot]=useState<Snapshot>({connection:'syncing',updated:0,people:[]})
   const [selected,setSelected]=useState<string>()
@@ -189,6 +189,7 @@ function OfficeView({query,change,automatic}:{query:string;change:(query:string)
   const connectionName=t(`connection.${connection}`)
   const freshness=updated?t('map.updated',{time:formatClock(updated)}):t('map.noSnapshot')
   const summary=counts(people)
+  const leadWaiting=people.some(p=>!p.parent&&p.status==='wait')
   const staff=people.filter(p=>p.parent).sort((a,b)=>a.number-b.number)
   const current=people.find(p=>p.id===selected)??people[0]
   const parent=people.find(p=>p.id===current?.parent)
@@ -210,8 +211,13 @@ function OfficeView({query,change,automatic}:{query:string;change:(query:string)
     document.addEventListener('visibilitychange',tick)
     let active=true
     let disconnect:()=>void
+    let target:string|undefined
+    function selectTarget(id:string){
+      if(target===id)return
+      target=id
+      setSelected(id);setBack(undefined);setPanel(undefined);setFilter(undefined)
+    }
     if(desktop) {
-      let target:string|undefined
       const receive=(e:Event)=>{
         const data=(e as CustomEvent<DesktopFeed&{locale?:string}>).detail
         if(desktop&&typeof data.locale==='string'){
@@ -219,10 +225,7 @@ function OfficeView({query,change,automatic}:{query:string;change:(query:string)
           setTag(data.locale)
         }
         if(!data.snapshot)return
-        if(target!==data.target) {
-          target=data.target
-          setSelected(target);setBack(undefined);setPanel(undefined);setFilter(undefined)
-        }
+        selectTarget(data.target)
         setSession(data);setSnapshot(data.snapshot)
       }
       window.addEventListener('opencode:message',receive)
@@ -231,13 +234,14 @@ function OfficeView({query,change,automatic}:{query:string;change:(query:string)
     } else {
       const languageChanged=()=>setTag(navigator.language)
       window.addEventListener('languagechange',languageChanged)
-      const feed=new EventSource('/api/office?'+query)
+      const feed=new EventSource(apiUrl('/api/office?'+query))
       let interrupted=false
       feed.onmessage=e=>{
         if(!active)return
-        const next:Snapshot=JSON.parse(e.data)
+        const next:Snapshot&{target?:string}=JSON.parse(e.data)
+        if(cli)selectTarget(next.target??'')
         if(interrupted&&!scenario)next.gap=true
-        setSnapshot(s=>!next.updated&&s.updated?{...s,connection:next.connection,gap:true}:next)
+        setSnapshot(s=>!cli&&!next.updated&&s.updated?{...s,connection:next.connection,gap:true}:next)
       }
       feed.onerror=()=>{
         interrupted=true
@@ -250,7 +254,7 @@ function OfficeView({query,change,automatic}:{query:string;change:(query:string)
       stage.current=s;s.update(latest.current)
     }).catch(()=>setBroken(true))
     return ()=>{active=false;disconnect();clearInterval(timer);document.removeEventListener('visibilitychange',tick);stage.current?.destroy()}
-  },[query,scenario])
+  },[query,scenario,cli])
   useEffect(()=>stage.current?.update(latest.current),[snapshot,current?.id,filter,prefs,contexts,now,minute,light,i18n.language])
   useEffect(()=>{
     setHover(undefined)
@@ -269,7 +273,7 @@ function OfficeView({query,change,automatic}:{query:string;change:(query:string)
         setFilter(undefined);stage.current?.magnify(0)
       }
       if(['ArrowRight','ArrowLeft'].includes(e.key)) {
-        const list=people.filter(p=>!filter||p.parent&&p.status===filter)
+        const list=people.filter(p=>matchesFilter(p,filter))
         const index=list.indexOf(current)
         if(list.length)choose(list[(index+(e.key==='ArrowRight'?1:-1)+list.length)%list.length].id)
       }
@@ -299,22 +303,27 @@ function OfficeView({query,change,automatic}:{query:string;change:(query:string)
     <header>
       <h1 data-hint={t('hint.title')}><img alt="" src={logo}/>DeskOps</h1>
       <span className="divider"/>
-      <button className="source" aria-description={connectionName} onClick={()=>setPanel('scenario')} data-hint={`${connectionName} · ${t(desktop?'hint.switch':'hint.source')}`}>
-        <i className={connection==='syncing'?'wait':stale?'lost':''}/>{scenario?t('connection.demo'):session?.pin?t('source.pinned'):'OpenCode'}<Icon name="down"/>
+      <button className="source" aria-description={connectionName} onClick={()=>setPanel('scenario')} data-hint={`${connectionName} · ${cli?'OpenCode CLI':t(desktop?'hint.switch':'hint.source')}`}>
+        <i className={connection==='syncing'?'wait':stale?'lost':''}/>{cli?'OpenCode CLI':scenario?t('connection.demo'):session?.pin?t('source.pinned'):'OpenCode'}<Icon name="down"/>
       </button>
       <nav aria-label={t('header.statuses')}>
         <button className="staff" onClick={()=>setPanel('staff')} data-hint={t('hint.staff')} aria-label={`${t('header.staff')} ${updated?staff.length:'—'}`}>
           <Icon name="people"/><span>{t('header.staff')}</span> <strong>{updated?staff.length:'—'}</strong>
         </button>
-        {(['work','wait','error','rest','unknown'] as const).map(s=>s==='unknown'&&!summary.unknown?null:
-          <button key={s} className={s} data-hint={`${t(hints[s])}.${s==='rest'&&away.size?` ${t('status.away')}: ${away.size}.`:''} ${t(filter===s?'hint.clear':'hint.select')}`} aria-label={`${t(states[s])} ${summary[s]}`} onClick={()=>{
+        {(['work','wait','error','rest','unknown'] as const).map(s=>{
+          if(s==='unknown'&&!summary.unknown)return null
+          const withLead=s==='wait'&&leadWaiting
+          const label=withLead&&!summary.wait?t('status.waitOne'):t(states[s])
+          const value=withLead?(summary.wait?`${summary.wait} + Lead`:'Lead'):summary[s]
+          return <button key={s} className={s} data-hint={`${t(hints[s])}.${s==='rest'&&away.size?` ${t('status.away')}: ${away.size}.`:''} ${t(filter===s?'hint.clear':'hint.select')}`} aria-label={`${label} ${value}`} onClick={()=>{
             if(prefs.links)configure({...prefs,links:false})
             setFilter(filter===s?undefined:s)
           }} aria-pressed={filter===s}>
             {s==='work'||s==='rest'?<Icon name={s}/>:<b aria-hidden="true">{s==='error'?'!':'?'}</b>}
-            <span>{t(states[s])}</span> <strong>{summary[s]}</strong>
+            <span>{label}</span> <strong>{value}</strong>
             {s==='rest'&&away.size>0&&<small>{t('status.away')}: {away.size}</small>}
-          </button>)}
+          </button>
+        })}
       </nav>
       <span className="divider actions-divider"/>
       <button aria-label={t('header.links')} aria-pressed={prefs.links} data-hint={t('hint.links')}
@@ -345,7 +354,7 @@ function OfficeView({query,change,automatic}:{query:string;change:(query:string)
         <Meter value={contexts.get(hovered.id)}/>
       </aside>}
       {broken&&<strong>{t('map.load')}</strong>}
-      {stale&&<strong>{session&&!session.target?t('map.local'):
+      {stale&&<strong>{cli&&!selected&&connection==='syncing'?t('cli.source'):session&&!session.target?t('map.local'):
         `${connectionName} · ${freshness}`}</strong>}
     </main>
     <footer>
@@ -376,7 +385,7 @@ function OfficeView({query,change,automatic}:{query:string;change:(query:string)
       <time tabIndex={0} data-hint={t(current.status==='rest'?'hint.idle':current.active?'hint.call':'hint.run')+(stale?' · '+t('hint.stale'):'')}>
         <Icon name={current.status==='rest'?'rest':'timer'}/>{duration(current,clock)}</time>
       {desktop&&!scenario&&<button className="primary" aria-label={t('open')} data-hint={t('hint.open')} onClick={()=>notify('open',current.id)}><span>{t('open')}</span><Icon name="arrow"/></button>}
-      </>:<button data-hint={t('hint.pick')} onClick={()=>setPanel('scenario')}>{t('source.pick')}</button>}
+      </>:!cli&&<button data-hint={t('hint.pick')} onClick={()=>setPanel('scenario')}>{t('source.pick')}</button>}
     </footer>
     <dialog ref={dialog} onCancel={()=>setPanel(undefined)} onClick={e=>{if(e.target===dialog.current)setPanel(undefined)}}>
       <section key={panel==='history'?current?.id:panel} className={panel}>
@@ -388,7 +397,8 @@ function OfficeView({query,change,automatic}:{query:string;change:(query:string)
           {session?.tabs.map(item=><button className="row" key={item.id} aria-pressed={item.id===session.pin}
             onClick={()=>{notify('pin',item.id);setPanel(undefined)}}>{t(item.busy?'status.work':'status.open')} · {item.id}</button>)}
         </>}
-        {panel==='scenario'&&!desktop&&<>
+        {panel==='scenario'&&cli&&<><h2>OpenCode CLI</h2><p>{t('cli.source')}</p></>}
+        {panel==='scenario'&&!desktop&&!cli&&<>
           <h2>{t('source.title')}</h2>
           {automatic&&<button className="row" onClick={()=>change('current=1')}>{t('source.current')}</button>}
           <button className="row" onClick={()=>setPanel('source')}>{t('source.select')}</button>
@@ -427,7 +437,7 @@ function OfficeView({query,change,automatic}:{query:string;change:(query:string)
         </>}
         {panel==='source'&&<Source open={change}/>}
         {panel==='settings'&&<>
-          <Settings initialTab={settingsTab} value={prefs} locale={automaticTag} change={configure} source={()=>setPanel('scenario')} report={()=>setPanel('report')}
+          <Settings cli={cli} initialTab={settingsTab} value={prefs} locale={automaticTag} change={configure} source={()=>setPanel('scenario')} report={()=>setPanel('report')}
             pinned={!!session?.pin} sound={sound} resetView={()=>stage.current?.magnify(0)}/>
           {unsaved&&<p role="alert">{t('settings.unsaved')}</p>}
         </>}
@@ -452,7 +462,7 @@ function OfficeView({query,change,automatic}:{query:string;change:(query:string)
         </>}
         {panel==='history'&&current&&<>
           <h2><img src={portrait(current.number)} alt=""/>{scenario?t('connection.demo')+' · ':''}{role(current)}</h2>
-          <small>{connectionName} · {current.role||'—'} · {current.id}</small>
+          <small>{connectionName} · {current.profile||current.role||'—'} · {current.id}</small>
           <div className="status" title={t(hints[current.status])}><i className={current.status}/>{statusName(current.status)}
             {away.has(current.id)&&' · '+t('status.away')}
             {current.result&&` · ${t(results[current.result])}`} · {elapsed(current.start,current.end??clock)}</div>
@@ -482,15 +492,16 @@ function OfficeView({query,change,automatic}:{query:string;change:(query:string)
     </dialog>
   </SettingsContext.Provider>
 }
-function App({automatic}:{automatic:boolean}) {
+function App({automatic,cli=false}:{automatic:boolean;cli?:boolean}) {
   const [source,set]=useState(()=>{
+    if(cli)return {query:'current=1',id:0}
     const demo=new URLSearchParams(location.search).get('demo')
     const saved=desktop?null:sessionStorage.getItem('office')
     const query=demo&&Object.hasOwn(scenarios,demo)?'demo='+demo:!desktop&&savedSettings().demoStart?'demo=day':
       saved?.startsWith('project=')?saved:automatic?'current=1':'demo=day'
     return {query,id:0}
   })
-  return <OfficeView key={source.id} query={source.query} automatic={automatic} change={query=>{
+  return <OfficeView key={source.id} query={source.query} automatic={automatic} cli={cli} change={query=>{
     if(query.startsWith('project='))sessionStorage.setItem('office',query)
     if(query==='current=1')sessionStorage.removeItem('office')
     if(location.search)window.history.replaceState(null,'',location.pathname)
@@ -502,8 +513,8 @@ const favicon=document.querySelector<HTMLLinkElement>('link[rel="icon"]')
 if(favicon)favicon.href=logo
 const root=createRoot(document.getElementById('root')!)
 if(desktop)root.render(<App automatic/>)
-else fetch('/api/start').then(async response=>{
+else fetch(apiUrl('/api/start')).then(async response=>{
   if(!response.ok)throw Error()
-  const {current}=await response.json()
-  root.render(<App automatic={current}/>)
+  const {current,cli}=await response.json()
+  root.render(<App automatic={current} cli={cli}/>)
 }).catch(()=>root.render(<button onClick={()=>location.reload()}>{t('source.retry')}</button>))
