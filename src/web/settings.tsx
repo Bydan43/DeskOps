@@ -57,10 +57,11 @@ export function useSound(enabled:boolean,items:Notice[]) {
 }
 
 type Props={
+  cli:boolean
   value:Preferences; change:(value:Preferences)=>void; source:()=>void; report:()=>void
   initialTab:string; pinned:boolean; sound:()=>void; resetView:()=>void; locale:string
 }
-export function Settings({initialTab,value:p,change,source,report,pinned,sound,resetView,locale}:Props) {
+export function Settings({cli,initialTab,value:p,change,source,report,pinned,sound,resetView,locale}:Props) {
   const [tab,setTab]=useState(initialTab)
   const [error,setError]=useState('')
   function update(patch:Partial<Preferences>) {
@@ -94,12 +95,13 @@ export function Settings({initialTab,value:p,change,source,report,pinned,sound,r
           {Object.entries(messages).map(([code,labels])=><option key={code} value={code}>{labels['language.name']}</option>)}
         </select>
       </label>
+      {desktop&&flag('autoOpen',t('settings.autoOpen'))}
       {desktop?<label>{t('settings.follow')}
         <input type="checkbox" checked={!pinned} onChange={()=>pinned?notify('pin',''):source()}/>
-      </label>:flag('demoStart',t('settings.demo'))}
-      <button className="row" onClick={source}>{desktop?t('settings.tabs'):t('settings.sources')} →</button>
+      </label>:!cli&&flag('demoStart',t('settings.demo'))}
+      {!cli&&<button className="row" onClick={source}>{desktop?t('settings.tabs'):t('settings.sources')} →</button>}
       <button className="row" onClick={report}>{t('settings.report')}</button>
-      <small>{desktop?t('settings.pin'):t('settings.link')}</small>
+      <small>{t(desktop?'settings.pin':cli?'cli.source':'settings.link')}</small>
     </>}
     {tab==='tab.display'&&<>
       <label>{t('settings.fps')}<select value={p.fps} onChange={e=>update({fps:+e.target.value})}>

@@ -49,6 +49,7 @@ function observe(server:ServerService, target:string, send:(snapshot:Snapshot)=>
     send({connection,updated,people:model.view(),gap})
   }
   function schedule(seconds:number) {
+    if(running){dirty=true;return}
     timer?.cancel()
     timer=task.delay(seconds,sync)
   }
@@ -108,8 +109,7 @@ function observe(server:ServerService, target:string, send:(snapshot:Snapshot)=>
     if(!data||(!running&&!online))return
     if(type==='session.created'&&(!project||data.projectID===project)&&data.parentID&&(running||events.known.has(data.parentID))) {
       events.created(data.sessionID)
-      if(running)dirty=true
-      else schedule(.15)
+      schedule(.15)
       return
     }
     if(!events.known.has(data.sessionID??data.form?.sessionID))return
@@ -126,6 +126,8 @@ function observe(server:ServerService, target:string, send:(snapshot:Snapshot)=>
     })
   }
   const listeners=['session.tool.input.started','session.tool.called','session.tool.success','session.tool.failed',
+    'session.text.started','session.text.ended','session.reasoning.started','session.reasoning.ended',
+    'session.step.started','session.step.ended','session.step.failed',
     'session.execution.','session.retry.scheduled','session.created','session.deleted',
     'session.status','session.agent.selected','session.model.selected','session.usage.updated','permission.','form.','server.connected'].map(prefix=>server.OnEvent(prefix,local).Connect(event))
   publish('syncing')
@@ -178,7 +180,8 @@ module.exports=plugin.defineWindow(ctx=>{
     generation++
     stop?.();stop=undefined
     for(const c of connections.splice(0))c.Disconnect()
-    if(embed)Embeds.Close(embed)
+    // Rune 2.6.7 can still be drawing the closing window on the next frame.
+    if(embed)task.delay(.2,id=>Embeds.Close(id),embed)
     embed=target=pin=error=''
     snapshot={connection:'syncing',updated:0,people:[]}
     loading=false
@@ -228,4 +231,5 @@ module.exports=plugin.defineWindow(ctx=>{
     }})
   ctx.AddCommand({id:'open',title:messages[language()]['host.open'],run:open})
   ctx.AddTitlebarItem({id:'open',alwaysInTitlebar:true,show:()=>({label:'DeskOps',icon:'deskops:office'}),run:open})
+  if(preferences(settings.Get()).autoOpen)open()
 })

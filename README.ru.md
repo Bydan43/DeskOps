@@ -19,7 +19,7 @@
 
 <p align="center">
   <a href="README.md">English</a> · <strong>Русский</strong><br>
-  Для плагина нужен <strong>OpenCode Desktop 2.x</strong> · <a href="#установка">Установка через npm</a>
+  <strong>OpenCode Desktop и CLI 2.x</strong> · <a href="#установка">Установка через npm</a>
 </p>
 
 [![Демо DeskOps: 11 сотрудников работают, двое ждут ответа, у одного ошибка, двое отдыхают](media/video/preview-en.gif)](media/video/deskops-en.mp4)
@@ -37,7 +37,8 @@ DeskOps показывает одну ветку сессий OpenCode в реж
 
 - [Установка](#установка)
   - [Установка через npm](#установка-через-npm)
-  - [Первый запуск](#первый-запуск)
+  - [OpenCode CLI](#opencode-cli)
+  - [OpenCode Desktop](#opencode-desktop)
 - [Что требует внимания?](#что-требует-внимания)
 - [Возможности](#возможности)
   - [Настройка офиса](#настройка-офиса)
@@ -53,45 +54,49 @@ DeskOps показывает одну ветку сессий OpenCode в реж
 
 ## Установка
 
-Для плагина нужен **OpenCode Desktop 2.x** с поддержкой экспериментального GUI API (контракт `1.22`). Проверено на **Windows 11 с Desktop 2.6.7**. Готовый плагин работает внутри Desktop без отдельного сервера DeskOps и файла `.env`.
+В сборке **v0.2.0** один пакет поддерживает **OpenCode Desktop** (GUI-контракт `1.22`) и **интерактивный OpenCode CLI**. Для CLI достаточно локальной службы OpenCode и браузера. Ориентир для Windows 11 — OpenCode `2.6.7`. До публикации версии с CLI используйте [сборку из исходников](#сборка-из-исходников).
 
 ### Установка через npm
 
-Установите `opencode-deskops` из npm через OpenCode CLI:
-
-```powershell
+```sh
 opencode plugin add opencode-deskops@latest
 ```
 
-`@latest` включает автоматические обновления. Чтобы закрепить версию, замените `latest` её точным номером.
+Команда регистрирует плагин для Desktop и CLI. Дополнительная настройка не требуется. `@latest` включает автоматические обновления.
 
-> Команда заработает после первой публикации в npm. До этого [соберите плагин из исходников](#сборка-из-исходников).
+### OpenCode CLI
+
+Откройте локальную сессию в `opencode`. Офис автоматически откроется в браузере и будет следовать за текущей сессией. Если закрыли вкладку, откройте её снова командой `/deskops`.
 
 <details>
-<summary><strong>Другой способ: запуск из ZIP в Windows</strong></summary>
+<summary>Настройки CLI (необязательно)</summary>
 
-Скачайте ZIP и соответствующий файл `.sha256` из одного доверенного выпуска. В PowerShell укажите скачанную версию вместо примера:
+Чтобы открывать браузер только по `/deskops`, задайте `autoOpen: false` в существующей записи DeskOps в `~/.config/opencode/opencode.json`. Сохраните остальные записи `plugins`:
 
-```powershell
-$tag = 'v0.1.0'
-$zip = "deskops-$tag.zip"
-$expected = (Get-Content "$zip.sha256" -ErrorAction Stop).Split(' ')[0]
-if ((Get-FileHash $zip -Algorithm SHA256).Hash -ne $expected) { throw 'Ошибка контрольной суммы' }
-Expand-Archive $zip -DestinationPath "DeskOps-$tag" -ErrorAction Stop
+```json
+{
+  "plugins": [
+    {
+      "package": "opencode-deskops@latest",
+      "options": {
+        "autoOpen": false,
+        "port": 5180,
+        "autoPort": true,
+        "followSession": true
+      }
+    }
+  ]
+}
 ```
 
-Дождитесь завершения активных задач и выйдите из Desktop. Для разового запуска с доверием к распакованному плагину выполните:
-
-```powershell
-& "$env:LOCALAPPDATA\Programs\ai.opencode.desktop\opencode-desktop.exe" --plugin-dir "$PWD\DeskOps-$tag\deskops\gui"
-```
+При занятом порте `autoPort` разрешает выбрать свободный. При `followSession: false` переключайте ветку командой `/deskops`. Закрытие вкладки прекращает наблюдение, выход из CLI освобождает порт.
 
 </details>
 
-### Первый запуск
+### OpenCode Desktop
 
 1. Проверьте разрешения на открытие окна (**windows**) и встроенного веб-представления (**embeds**). Подтвердите их, если доверяете плагину.
-2. Откройте локальную сессию и нажмите **`>_`** в заголовке Desktop.
+2. Офис открывается автоматически. Откройте локальную сессию. Для повторного открытия нажмите **`>_`** в заголовке. Переключатель **Настройки → Общие → Открывать офис при запуске Desktop** действует независимо от CLI.
 3. Перенесите офис на второй экран, если он есть. Офис может следовать за активной вкладкой или оставаться на выбранной ветке. Чтобы ответить в OpenCode, выберите сотрудника и нажмите **Открыть сессию**.
 
 По умолчанию DeskOps использует язык браузера или Desktop. Переключиться между русским и английским можно в **Настройки → Общие → Язык интерфейса**.
@@ -165,7 +170,20 @@ npm run dev
 npm run build
 ```
 
-Дождитесь завершения активных задач и полностью выйдите из Desktop. Следующая команда доверяет указанному каталогу плагина на один запуск. Используйте проверенную сборку.
+Для разовой проверки CLI в отдельном PowerShell с OpenCode 2.6.7 на `PATH` подключите локальный пакет только на время процесса. Пример временно заменяет список CLI-плагинов. Используйте проверенную сборку.
+
+```powershell
+$previous = $env:OPENCODE_CLI_CONFIG_CONTENT
+try {
+  $plugin = [uri] (Resolve-Path .\dist\deskops).Path
+  $env:OPENCODE_CLI_CONFIG_CONTENT = @{plugins=@($plugin.AbsoluteUri)} | ConvertTo-Json -Compress
+  opencode
+} finally {
+  $env:OPENCODE_CLI_CONFIG_CONTENT = $previous
+}
+```
+
+Для проверки Desktop дождитесь завершения активных задач и полностью выйдите из Desktop. Следующая команда доверяет указанному каталогу плагина на один запуск.
 
 ```powershell
 & "$env:LOCALAPPDATA\Programs\ai.opencode.desktop\opencode-desktop.exe" --plugin-dir "$PWD\dist\deskops\gui"

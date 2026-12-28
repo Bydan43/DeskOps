@@ -19,6 +19,10 @@ declare global {
   }
 }
 export const desktop=window.deskops
+const run=new URLSearchParams(location.search).get('run')
+export function apiUrl(path:string) {
+  return run===null?path:path+(path.includes('?')?'&':'?')+'run='+encodeURIComponent(run)
+}
 export const skin=(n:number)=>n===0?0:1+(n-1)%16
 export const portrait=(n:number)=>desktop?.portraits[skin(n)]??`/office/portrait-${skin(n)}.png`
 export function notify(action:'ready'|'list'|'open'|'pin',id?:string) {

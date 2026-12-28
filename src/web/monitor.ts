@@ -1,20 +1,17 @@
-import type {Context,Employee,Snapshot} from '../shared.ts'
+import {toolKind,type Context,type Employee,type Snapshot,type Status} from '../shared.ts'
 import type {Preferences} from './preferences.ts'
 import {longCall} from './time.ts'
 import {message,t} from './i18n/index.ts'
-import type {Key} from './i18n/language.ts'
 
-const tools:Record<string,Key>={
-  shell:'tool.command',bash:'tool.command',powershell:'tool.command',
-  read:'tool.read',write:'tool.write',edit:'tool.write',patch:'tool.write',
-  grep:'tool.search',glob:'tool.search',webfetch:'tool.web',websearch:'tool.web',
-  subagent:'tool.delegate'
+export function matchesFilter(p:Employee,filter?:Status) {
+  return !filter||p.status===filter&&(!!p.parent||filter==='wait')
 }
+
 export function toolLabel(name:string,detail=false) {
   if(name==='tool.unknown')return t('tool.unknown')
-  const key=name.toLowerCase()
-  if(!Object.hasOwn(tools,key))return name
-  const label=t(tools[key])
+  const kind=toolKind(name)
+  if(!kind)return name
+  const label=t(`tool.${kind}`)
   return detail?`${label} (${name})`:label
 }
 

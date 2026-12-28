@@ -9,6 +9,34 @@ const toolName = (s: string) => safeName(s) || 'tool.unknown'
 const request = 'event.permission'
 const question = 'event.form'
 
+// Only fixed labels may leave the adapter, never a title or a captured substring.
+const roles: [string, RegExp][] = [
+  ['Security', /^(security|vulnerabilit\w*|безопасност.*|уязвимост.*)$/],
+  ['Review', /^(review|reviewer|ревью)$/],
+  ['Architect', /^(architect|architecture|архитектур.*|архитектор)$/],
+  ['Writer', /^(writer|писатель|редактор|отч[её]та?)$/],
+  ['Research', /^(research|researcher|исследован.*)$/],
+  ['Docs', /^(docs|documentation|документаци.*)$/],
+  ['Recovery', /^(recovery|восстановлени.*)$/],
+  ['QA', /^(qa|tests?|testing|tester|lint|typecheck|тест(ы|ов|ирование|ирования|ировщик)?|линт.*)$/],
+  ['DevOps', /^(devops|cicd|deploy|deployment|kubernetes|terraform|депло.*|развёртывани.*)$/],
+  ['Frontend', /^(frontend|ui|интерфейс.*|фронтенд.*)$/],
+  ['Backend', /^(backend|api|б[эе]кенд.*)$/],
+  ['Analyst', /^(analysis|analyst|анализ|аналити.*)$/],
+  ['Search', /^(search|поиск.*)$/],
+  ['Reader', /^(reader|reading|чтени.*)$/],
+  ['Terminal', /^(terminal|shell|терминал.*|команд[уыа]?)$/],
+]
+
+export function generalRole(title='') {
+  const text=title.slice(0,256).trimStart().toLowerCase()
+  const tag=/^\[([a-z]+)\]/.exec(text)?.[1]
+  const explicit=roles.find(([role])=>role.toLowerCase()===tag)
+  if(explicit)return explicit[0]
+  const words=text.replace(/^\[[^\]]*\]/,'').replaceAll('ci/cd','cicd').split(/[^\p{L}\d]+/u)
+  return roles.find(([,pattern])=>words.some(word=>pattern.test(word)))?.[0]??'General'
+}
+
 export function contextInfo(w:SessionContextUsageWindow):Context|null {
   if(!w||!Number.isSafeInteger(w.measured)||w.measured<0||!Number.isSafeInteger(w.limit)||w.limit<=0)return null
   return {used:w.measured,limit:w.limit,trigger:Number.isSafeInteger(w.compactionTrigger)?w.compactionTrigger:undefined}
@@ -80,6 +108,16 @@ export function normalize(e: OpenCodeEvent): Change | undefined {
       reason: Number.isInteger(e.data.error?.status) ? `http:${e.data.error.status}` : 'event.failed' }
     case 'session.retry.scheduled': return { ...base, session: e.data.sessionID, kind: 'retry',
       key:`retry:${e.data.assistantMessageID}:${e.data.attempt}` }
+    case 'session.step.started':
+    case 'session.step.ended':
+    case 'session.step.failed':
+      return {...base,session:e.data.sessionID,kind:'phase'}
+    case 'session.text.started':
+    case 'session.text.ended':
+    case 'session.reasoning.started':
+    case 'session.reasoning.ended':
+      return {...base,session:e.data.sessionID,key:JSON.stringify([e.data.assistantMessageID,e.data.ordinal]),
+        kind:e.type.endsWith('.started')?'phase':'phaseEnd',phase:e.type.startsWith('session.text.')?'writing':'thinking'}
     case 'session.tool.input.started':
     case 'session.tool.called':
     case 'session.tool.success':
@@ -104,11 +142,18 @@ export async function staff(rows:SessionInfo[], active:object,
     const group=await Promise.all(rows.slice(i,i+4).map(async (s):Promise<Staff>=>{
       const busy=Object.prototype.hasOwnProperty.call(active,s.id)
       const [forms,permissions,messages]=await read(s.id)
-      const pending:[string,string][]=[], calls:[string,string][]=[]
+      const pending:[string,string][]=[], calls:Staff['calls']=[]
       for(const f of forms)pending.push(['f'+f.id,question])
       for(const p of permissions)pending.push(['p'+p.id,request])
       const recent:Staff['recent']=[]
       const recentUsage:Staff['recentUsage']=[]
+      let phase:Staff['phase']
+      const latest=messages.data[0]
+      if(busy&&latest?.type==='assistant'&&latest.time?.created>=(s.time.busy??0)) {
+        const part=latest.content.at(-1)
+        if(latest.retry)phase='retry'
+        else if(!latest.time.completed&&part?.type==='reasoning'&&part.time&&!part.time.completed)phase='thinking'
+      }
       for(const msg of messages.data.slice().reverse()) {
         if(msg.type!=='assistant')continue
         if(msg.tokens)recentUsage.push({model:safeName(msg.model?.id)||'—',tokens:msg.tokens.input+msg.tokens.output})
@@ -119,12 +164,14 @@ export async function staff(rows:SessionInfo[], active:object,
           const key=JSON.stringify([msg.id,part.id])
           const at=part.time.completed??part.time.ran??part.time.created
           recent.push({key,at,began:part.time.ran,text:name,step:part.state.status})
-          if(busy&&part.state.status==='running'&&at>=(s.time.busy??0))calls.push([key,name])
+          if(busy&&part.state.status==='running'&&at>=(s.time.busy??0))calls.push([key,{name,began:at}])
         }
       }
       const partial=!busy&&(s.time.busy??0)>(s.time.idle??0)&&!s.outcome
       const model=s.model??messages.data.find(msg=>msg.type==='assistant')?.model
-      return {id:s.id,parent:s.parentID,role:safeName(s.agent),busy:partial?undefined:busy,calls,pending,
+      const agent=safeName(s.agent)
+      const profile=s.parentID&&agent.toLowerCase()==='general'?agent:undefined
+      return {id:s.id,parent:s.parentID,profile,role:profile?generalRole(s.title):agent,busy:partial?undefined:busy,calls,pending,phase,
         start:s.time.busy,end:busy?undefined:s.time.idle,result:busy?undefined:s.outcome,
         model:safeName(model?.id)||undefined,provider:safeName(model?.providerID)||undefined,
         input:s.tokens.input,output:s.tokens.output,recentUsage,

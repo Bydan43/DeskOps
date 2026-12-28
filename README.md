@@ -19,7 +19,7 @@
 
 <p align="center">
   <strong>English</strong> · <a href="README.ru.md">Русский</a><br>
-  Plugin requires <strong>OpenCode Desktop 2.x</strong> · <a href="#installation">Install via npm</a>
+  <strong>OpenCode Desktop and CLI 2.x</strong> · <a href="#installation">Install via npm</a>
 </p>
 
 [![DeskOps demo: 11 working, two waiting, one failed run and two on break](media/video/preview-en.gif)](media/video/deskops-en.mp4)
@@ -37,7 +37,8 @@ DeskOps maps one OpenCode session tree to a read-only office. The root session i
 
 - [Installation](#installation)
   - [Install via npm](#install-via-npm)
-  - [First launch](#first-launch)
+  - [OpenCode CLI](#opencode-cli)
+  - [OpenCode Desktop](#opencode-desktop)
 - [What needs your attention?](#what-needs-your-attention)
 - [Features](#features)
   - [Make it fit your screen](#make-it-fit-your-screen)
@@ -53,45 +54,49 @@ DeskOps maps one OpenCode session tree to a read-only office. The root session i
 
 ## Installation
 
-The plugin requires **OpenCode Desktop 2.x** with the experimental GUI plugin API (contract `1.22`). Tested on **Windows 11 with Desktop 2.6.7**. The prebuilt plugin runs inside Desktop without a separate DeskOps server or `.env` file.
+The **v0.2.0** build supports **OpenCode Desktop** (GUI contract `1.22`) and **interactive OpenCode CLI** in one package. The CLI needs a local OpenCode service and a browser. Use OpenCode `2.6.7` on Windows 11. Until the CLI release is published, [build from source](#build-from-source).
 
 ### Install via npm
 
-Use the OpenCode CLI to install `opencode-deskops` from npm:
-
-```powershell
+```sh
 opencode plugin add opencode-deskops@latest
 ```
 
-`@latest` enables automatic updates. To pin a release, replace `latest` with the exact version number.
+This command registers the plugin for both Desktop and CLI. No additional configuration is required. `@latest` enables automatic updates.
 
-> The command requires a published npm release. Until the first release, [build from source](#build-from-source).
+### OpenCode CLI
+
+Open a local session in `opencode`. The office opens automatically in your browser and follows the current session. If you close the tab, run `/deskops` to reopen it.
 
 <details>
-<summary><strong>Alternative: use a release ZIP on Windows</strong></summary>
+<summary>Optional CLI settings</summary>
 
-Download the ZIP and matching `.sha256` from the same trusted release. In PowerShell, replace the example tag with the downloaded version:
+To open the browser only on `/deskops`, set `autoOpen` to `false` in the existing DeskOps entry in `~/.config/opencode/opencode.json`. Keep the other entries in `plugins`:
 
-```powershell
-$tag = 'v0.1.0'
-$zip = "deskops-$tag.zip"
-$expected = (Get-Content "$zip.sha256" -ErrorAction Stop).Split(' ')[0]
-if ((Get-FileHash $zip -Algorithm SHA256).Hash -ne $expected) { throw 'Checksum mismatch' }
-Expand-Archive $zip -DestinationPath "DeskOps-$tag" -ErrorAction Stop
+```json
+{
+  "plugins": [
+    {
+      "package": "opencode-deskops@latest",
+      "options": {
+        "autoOpen": false,
+        "port": 5180,
+        "autoPort": true,
+        "followSession": true
+      }
+    }
+  ]
+}
 ```
 
-Once work has finished, exit Desktop. To trust the extracted plugin for one launch:
-
-```powershell
-& "$env:LOCALAPPDATA\Programs\ai.opencode.desktop\opencode-desktop.exe" --plugin-dir "$PWD\DeskOps-$tag\deskops\gui"
-```
+`autoPort` allows a free port when the requested one is busy. With `followSession: false`, use `/deskops` to switch trees. Closing the tab ends observation. Exiting the CLI releases the port.
 
 </details>
 
-### First launch
+### OpenCode Desktop
 
 1. Review the **windows** and **embeds** permissions in Desktop and approve them if you trust the plugin.
-2. Open a local session and click the **`>_`** icon in the title bar.
+2. The office opens automatically. Open a local session. Click **`>_`** in the title bar to reopen the office. **Settings → General → Open the office when Desktop starts** is independent of CLI settings.
 3. Follow the active tab or pin a session tree. You can move the office to a second screen. Select a teammate and choose **Open session** to respond in OpenCode.
 
 The interface follows your browser or Desktop language. Switch between English and Russian in **Settings → General → Interface language**.
@@ -165,7 +170,20 @@ After `npm ci`, build from the repository root:
 npm run build
 ```
 
-Wait for active work to finish and exit Desktop completely. The following command trusts the specified plugin directory for one launch. Use a build you trust.
+To try the CLI build once, use a separate PowerShell with OpenCode 2.6.7 on `PATH`. This temporarily replaces the CLI plugin list. Use a build you trust.
+
+```powershell
+$previous = $env:OPENCODE_CLI_CONFIG_CONTENT
+try {
+  $plugin = [uri] (Resolve-Path .\dist\deskops).Path
+  $env:OPENCODE_CLI_CONFIG_CONTENT = @{plugins=@($plugin.AbsoluteUri)} | ConvertTo-Json -Compress
+  opencode
+} finally {
+  $env:OPENCODE_CLI_CONFIG_CONTENT = $previous
+}
+```
+
+To try Desktop, wait for active work to finish and exit Desktop completely. The following command trusts the specified plugin directory for one launch.
 
 ```powershell
 & "$env:LOCALAPPDATA\Programs\ai.opencode.desktop\opencode-desktop.exe" --plugin-dir "$PWD\dist\deskops\gui"

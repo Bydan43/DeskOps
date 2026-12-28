@@ -6,7 +6,7 @@ export const defaults={
   moderate:70,high:85,slow:5,wait:1,warn:5,urgent:15,
   sound:false,errors:true,permissions:true,questions:true,lost:true,long:true,
   coffee:30,sofa:2,leave:15,leadRest:true,animations:true,eva:true,
-  demoStart:false,language:'auto' as Choice
+  autoOpen:true,demoStart:false,language:'auto' as Choice
 }
 export type Preferences=typeof defaults
 export function preferences(value:unknown):Preferences {

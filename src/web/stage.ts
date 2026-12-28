@@ -5,7 +5,7 @@ import { Movement, sipFrame, timing, type Pose } from './simulation.ts'
 import type { Context, Snapshot, Status } from '../shared.ts'
 import { elapsed as duration, longCall, type Light } from './time.ts'
 import type { Preferences } from './preferences.ts'
-import {level,waitTime} from './monitor.ts'
+import {level,matchesFilter,waitTime} from './monitor.ts'
 import { skin } from './desktop.ts'
 import { t } from './i18n/index.ts'
 
@@ -83,7 +83,7 @@ export async function createStage(host:HTMLElement, select:(id:string)=>void, on
       const {chair,glow}=stations.get(key(seat))!
       const seatPoint=m.deskPoint(seat)
       place(chair,art.get('chair'),ox+seatPoint.x*scale,oy+seatPoint.y*scale)
-      glow.position.set(ox+(seatPoint.x+1.08)*scale,oy+(seat.y-.38)*scale)
+      glow.position.set(ox+(seat.x+1.5+m.deskOffset(seat)/tileSize)*scale,oy+(seat.y-.38)*scale)
       glow.setSize(scale*5.5,scale*5.5)
       glow.alpha=state.light==='night'?.9:state.light==='evening'?.5:.23
     }
@@ -220,7 +220,7 @@ export async function createStage(host:HTMLElement, select:(id:string)=>void, on
         item.link.setAttribute('class',relation)
         item.link.setAttribute('marker-end',`url(#arrow-${relation})`)
       }else if(item.link){item.link.remove();item.link=undefined}
-      const match=links?!!relation||p.id===state.selected:!state.filter||state.filter===p.status&&!!p.parent
+      const match=links?!!relation||p.id===state.selected:matchesFilter(p,state.filter)
       sprite.alpha=match?1:.4
       button.className=`agent ${p.status} ${state.selected===p.id?'selected':''} ${relation} ${!match?'muted':''}`
       button.dataset.id=p.id
@@ -324,7 +324,7 @@ export async function createStage(host:HTMLElement, select:(id:string)=>void, on
       const bossDesk=!p.number&&actor.atDesk()
       const {x,y}=sprite
       const walking=pose==='walk'||pose==='folder'
-      const f=!animate?0:pose==='coffee'?sipFrame(elapsed+p.number*690):((walking?frame:Math.floor(elapsed/(p.number?165:360)))+p.number)%8
+      const f=!animate?0:pose==='coffee'?sipFrame(elapsed+p.number*690):((walking?frame:Math.floor(elapsed/165))+p.number)%8
       const n=skin(p.number)
       const dy=(actor.path[0]?.y??actor.pos.y)-actor.pos.y
       const transition=animate?actor.transition(elapsed):undefined

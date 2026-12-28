@@ -8,20 +8,24 @@ import type { Snapshot } from '../shared.ts'
 
 export { branch, normalize }
 
-export async function connect(signal: AbortSignal) {
-  const url = new URL(process.env.OPENCODE_URL ?? '')
+export async function connect(signal: AbortSignal,cli?:OpenCodeClient) {
+  const auth = cli ? undefined : process.env.OPENCODE_AUTHORIZATION
+  const service = auth ? undefined : await Service.discover()
+  const url = new URL((cli ? service?.url : process.env.OPENCODE_URL) ?? '')
   if (!['127.0.0.1','localhost','[::1]'].includes(url.hostname) || url.protocol !== 'http:' ||
       url.username || url.password || url.search || url.hash || url.pathname !== '/') throw Error('address')
-  const auth = process.env.OPENCODE_AUTHORIZATION
-  const service = auth ? undefined : await Service.discover()
   const headers = auth ? { Authorization: auth } :
     service && new URL(service.url).origin === url.origin ? Service.headers(service) : undefined
   const client = OpenCode.make({
     baseUrl: url.origin, headers,
     fetch: (input, init) => fetch(input, { ...init, redirect: 'error' })
   })
-  const { version } = await client.server.info({ signal })
+  const { version,pid } = await client.server.info({ signal })
   if (!/^2\.\d+\.\d+/.test(version)) throw Error('version')
+  if(cli){
+    const host=await cli.server.info({signal})
+    if(!pid||host.pid!==pid||!host.urls.some(address=>new URL(address).origin===url.origin))throw Error('service')
+  }
   return client
 }
 
@@ -55,7 +59,7 @@ async function snapshot(c: OpenCodeClient, project: string, root: string, signal
   ]))
 }
 
-export async function observe(project: string, root: string, signal: AbortSignal, send: (data: Snapshot) => void) {
+export async function observe(project: string, root: string, signal: AbortSignal, send: (data: Snapshot) => void,open=connect) {
   const model = new Office()
   let updated = 0, attempt = 0, gap = false
   function publish(connection: Snapshot['connection']) {
@@ -72,7 +76,7 @@ export async function observe(project: string, root: string, signal: AbortSignal
     try {
       publish('syncing')
       const initial = AbortSignal.any([stop, AbortSignal.timeout(6000)])
-      const c = await connect(initial)
+      const c = await open(initial)
       if (!project) {
         let session = await c.session.get({sessionID:root},{signal:initial})
         const visited = new Set([session.id])

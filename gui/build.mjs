@@ -1,6 +1,6 @@
 import { build } from 'vite'
 import { build as bundle } from 'esbuild'
-import { copyFile, mkdir, readFile, writeFile } from 'node:fs/promises'
+import { appendFile, copyFile, cp, mkdir, readFile, writeFile } from 'node:fs/promises'
 
 const dir = 'dist/deskops/gui'
 const manifestText = await readFile('gui/plugin.toml', 'utf8')
@@ -12,10 +12,10 @@ if (process.env.CI_COMMIT_TAG && process.env.CI_COMMIT_TAG !== `v${version}`) {
   throw Error(`This plugin version requires tag v${version}`)
 }
 const result = await build({
-  root: 'src/web', envFile: false,
+  root: 'src/web', envDir: false,
   build: {
     outDir: '../../dist', emptyOutDir: true, assetsInlineLimit: 100000, chunkSizeWarningLimit: 1024,
-    rollupOptions: { output: { inlineDynamicImports: true } },
+    rolldownOptions: { output: { codeSplitting: false } },
     license: { fileName: 'deskops/THIRD-PARTY.md' }
   }
 })
@@ -29,13 +29,20 @@ await writeFile('dist/deskops/package.json',JSON.stringify({
   name:'opencode-deskops',version,description,
   license:'SEE LICENSE IN NOTICE',
   ...(repo && {repository:{type:'git',url:`git+https://github.com/${repo}.git`}}),
-  files:['gui','NOTICE','OFL.txt','THIRD-PARTY.md'],
-  exports:{'./gui-experimental':'./gui/plugin.toml'}
+  files:['gui','tui.mjs','web','NOTICE','OFL.txt','THIRD-PARTY.md'],
+  exports:{'./gui-experimental':'./gui/plugin.toml','./tui':'./tui.mjs'}
 },null,2)+'\n')
 await copyFile('gui/README.md','dist/deskops/README.md')
 await copyFile('node_modules/@fontsource/ibm-plex-mono/LICENSE','dist/deskops/OFL.txt')
 for (const name of ['LICENSE','NOTICE']) await copyFile(name,`dist/deskops/${name}`)
 await copyFile('gui/plugin.toml', `${dir}/plugin.toml`)
+await bundle({
+  entryPoints:['src/server/tui.ts'],outfile:'dist/deskops/tui.mjs',platform:'node',
+  bundle:true,format:'esm',target:'es2023'
+})
+const license=await readFile('gui/LICENSE','utf8')
+await appendFile('dist/deskops/THIRD-PARTY.md',`\n## @opencode/client - ${JSON.parse(await readFile('node_modules/@opencode/client/package.json','utf8')).version}\n\n${license.slice(license.indexOf('MIT License'))}`)
+for(const name of ['assets','office','index.html'])await cp(`dist/${name}`,`dist/deskops/web/${name}`,{recursive:true})
 await bundle({
   entryPoints: ['gui/init.cts'], outfile: `${dir}/init.js`, platform: 'neutral',
   bundle: true, format: 'cjs', target: 'es2021', external: ['@opencode/*','./scene.js','./images.js']

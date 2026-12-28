@@ -99,6 +99,7 @@ export function floor() {
   // Move the outer row toward the wall so Eva can pass between chairs and desks.
   for(const y of [5,9])for(const x of [49,55])desks.push(at(x,y))
   const deskOffset=(seat:Point)=>seat.x===54?10:0
+  const chairShift=at(10,-8)
   for(const {x,y} of desks)prop('desk',x,y,2,2,deskOffset(at(x-1,y+1)))
   const serverRoom=prop('serverRoom',0,17,5,13)
   const bed=prop('evaBed',1,5,3,4)
@@ -151,7 +152,7 @@ export function floor() {
   for(const p of walls)avoid({x:p.x*tileSize,y:p.y*tileSize,w:tileSize,h:tileSize+12})
   const seats = [at(39,6), ...desks.map(p=>at(p.x-1,p.y+1))]
   const chairs=new Set(seats.slice(1).map(key))
-  for(const seat of seats.slice(1))avoid({x:seat.x*tileSize-10+deskOffset(seat),y:seat.y*tileSize-4,w:28,h:46})
+  for(const seat of seats.slice(1))avoid({x:seat.x*tileSize-10+chairShift.x+deskOffset(seat),y:seat.y*tileSize-4+chairShift.y,w:28,h:46})
   const evaFree=(p:Point)=>free(p)&&!evaBlocked.has(key(p))
   const lounge=new Map<number,LoungeSpot>()
   // Each seat has a free approach cell and an anchor on the furniture.
@@ -194,8 +195,9 @@ export function floor() {
   for(const y of [7,10,13])for(const x of [27,31])arrivals.push(at(x,y))
   for(const y of [16,19])for(const x of [27,29,31])arrivals.push(at(x,y))
   for(const x of [34,37,40,24,21,18])arrivals.push(at(x,15))
-  const deskPoint=(seat:Point)=>at(seat.x+(key(seat)===key(seats[0])?1:.42+deskOffset(seat)/tileSize),seat.y+1.41)
-  return {width,height,objects,walls,isWall,partitions,windows,door,serverRoom,bedEntry,pillow,seats,chairs,deskPoint,free,evaFree,lift,arrivals,narrow,coffee,sofa,lounge,game,gameSeats }
+  const deskPoint=(seat:Point)=>key(seat)===key(seats[0])?at(seat.x+1,seat.y+1.41):
+    at(seat.x+.42+(chairShift.x+deskOffset(seat))/tileSize,seat.y+1.41+chairShift.y/tileSize)
+  return {width,height,objects,walls,isWall,partitions,windows,door,serverRoom,bedEntry,pillow,seats,chairs,deskPoint,deskOffset,free,evaFree,lift,arrivals,narrow,coffee,sofa,lounge,game,gameSeats }
 }
 export type Floor = ReturnType<typeof floor>
 

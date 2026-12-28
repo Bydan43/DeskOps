@@ -2,6 +2,17 @@ export const states = { work:'status.work',wait:'status.wait',error:'status.erro
 export const scenarios = { day:'scenario.day',full:'scenario.full',rest:'scenario.rest',offline:'scenario.offline' } as const
 export type Scenario = keyof typeof scenarios
 export type Status = keyof typeof states
+export type Phase = 'thinking' | 'writing' | 'retry'
+const tools = {
+  shell:'command',bash:'command',powershell:'command',
+  read:'read',write:'write',edit:'write',patch:'write',apply_patch:'write',
+  grep:'search',glob:'search',search:'search',list:'search',
+  webfetch:'web',websearch:'web',subagent:'delegate'
+} as const
+export function toolKind(name:string) {
+  const key=name.toLowerCase()
+  if(Object.hasOwn(tools,key))return tools[key as keyof typeof tools]
+}
 export type Result = 'succeeded' | 'interrupted' | 'failed'
 export const results = { succeeded:'result.succeeded',interrupted:'result.interrupted',failed:'result.failed' } as const
 export type Entry = { at: number; began?: number; text: string; step?: 'running' | 'completed' | 'error' | 'unknown' }
@@ -17,9 +28,11 @@ export interface Employee {
   id: string
   parent?: string
   role: string
+  profile?: string
   label: string
   number: number
   status: Status
+  phase?: Phase
   task?: string
   tool?: string
   toolStart?: number
